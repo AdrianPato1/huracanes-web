@@ -4,9 +4,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LayoutDashboard, Shield, Users, Bell, LogOut, ChartNoAxesColumnIncreasing } from "lucide-react";
 import { auth } from "../../lib/firebase";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { onAuthStateChanged } from "firebase/auth";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [loading, setLoading] = useState(true);
 
   // Función para cerrar sesión
   const handleLogout = async () => {
@@ -21,6 +26,22 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     { name: "Alertas", href: "/dashboard/alertas", icon: Bell },
     { name: "Estadísticas", href: "/dashboard/estadisticas", icon: ChartNoAxesColumnIncreasing }, // Nueva ruta para Estadísticas
   ];
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      if (!user) {
+        router.replace("/");
+      } else {
+        setLoading(false);
+      }
+    });
+
+    return () => unsubscribe();
+  }, [router]);
+
+  if (loading) {
+    return null; // O un spinner de carga si lo prefieres
+  }
 
   return (
     <div className="flex h-screen bg-guinda">

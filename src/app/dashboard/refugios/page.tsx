@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { collection, getDocs, addDoc, GeoPoint, doc, updateDoc, deleteDoc } from "firebase/firestore";
-import { db } from "../../../lib/firebase";
+import { onAuthStateChanged } from "firebase/auth";
+import { auth, db } from "../../../lib/firebase";
 import { Plus, Edit2, Trash2, Check, X, Search } from "lucide-react";
 
 interface Refugio {
@@ -31,6 +32,8 @@ export default function RefugiosPage() {
     latitud: "",
     longitud: "",
     capacidadMaxima: "",
+    personasAlbergadas: "",
+    estado: "disponible",
     aceptaMascotas: false,
   });
 
@@ -51,13 +54,21 @@ export default function RefugiosPage() {
     }
   };
 
-  // useEffect se ejecuta al cargar la página para jalar los datos
+  // useEffect se ejecuta al cargar la página; espera a que Firebase restaure la sesión.
   useEffect(() => {
-    fetchRefugios();
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      if (user) {
+        fetchRefugios();
+      } else {
+        setLoading(false);
+      }
+    });
+
+    return () => unsubscribe();
   }, []);
 
   const handleOpenNew = () => {
-    setFormData({ nombre: "", direccion: "", latitud: "", longitud: "", capacidadMaxima: "", aceptaMascotas: false });
+    setFormData({ nombre: "", direccion: "", latitud: "", longitud: "", capacidadMaxima: "", personasAlbergadas: "", estado: "disponible", aceptaMascotas: false });
     setIsEditing(false);
     setEditingId("");
     setIsModalOpen(true);
@@ -69,7 +80,9 @@ export default function RefugiosPage() {
       direccion: refugio.direccion,
       latitud: refugio.ubicacion ? refugio.ubicacion.latitude.toString() : "",
       longitud: refugio.ubicacion ? refugio.ubicacion.longitude.toString() : "",
-      capacidadMaxima: refugio.capacidadMaxima.toString(),
+      capacidadMaxima: (refugio.capacidadMaxima || 0).toString(),
+      personasAlbergadas: (refugio.personasAlbergadas || 0).toString(),
+      estado: refugio.estado || "disponible",
       aceptaMascotas: refugio.aceptaMascotas,
     });
     setIsEditing(true);
@@ -85,17 +98,15 @@ export default function RefugiosPage() {
         direccion: formData.direccion,
         ubicacion: new GeoPoint(parseFloat(formData.latitud), parseFloat(formData.longitud)),
         capacidadMaxima: parseInt(formData.capacidadMaxima),
+        personasAlbergadas: parseInt(formData.personasAlbergadas || "0"),
+        estado: formData.estado,
         aceptaMascotas: formData.aceptaMascotas,
       };
 
       if (isEditing) {
         await updateDoc(doc(db, "refugios", editingId), datosRefugio);
       } else {
-        await addDoc(collection(db, "refugios"), {
-          ...datosRefugio,
-          personasAlbergadas: 0,
-          estado: "disponible",
-        });
+        await addDoc(collection(db, "refugios"), datosRefugio);
       }
       
       setIsModalOpen(false);
@@ -118,18 +129,76 @@ export default function RefugiosPage() {
     }
   };
 
+  const cargarDatosEjemplo = async () => {
+    if (!window.confirm("¿Actualizar los refugios con datos de ocupación de ejemplo?")) return;
+
+    try {
+      setLoading(true);
+      if (refugios.length === 0) {
+        const ejemplos = [
+          ["Zona Centro", 500, 410],
+          ["Zona Hotelera", 450, 243],
+          ["Puerto Juárez", 600, 426],
+          ["SM 200", 400, 364],
+          ["SM 94", 550, 347],
+          ["Alfredo V. Bonfil", 650, 306],
+          ["Isla Blanca", 350, 133],
+        ] as const;
+
+        for (const [nombre, capacidadMaxima, personasAlbergadas] of ejemplos) {
+          await addDoc(collection(db, "refugios"), {
+            nombre,
+            direccion: "Cancún, Benito Juárez",
+            ubicacion: new GeoPoint(21.1619, -86.8515),
+            capacidadMaxima,
+            personasAlbergadas,
+            estado: personasAlbergadas >= capacidadMaxima * 0.85 ? "lleno" : "disponible",
+            aceptaMascotas: nombre !== "Puerto Juárez",
+          });
+        }
+      } else {
+        const porcentajes = [82, 54, 71, 91, 63, 47, 38];
+        await Promise.all(refugios.map((refugio, index) => {
+          const capacidad = refugio.capacidadMaxima > 0 ? refugio.capacidadMaxima : 300;
+          const porcentaje = porcentajes[index % porcentajes.length];
+          const personas = Math.round(capacidad * porcentaje / 100);
+          return updateDoc(doc(db, "refugios", refugio.id), {
+            capacidadMaxima: capacidad,
+            personasAlbergadas: personas,
+            estado: porcentaje >= 85 ? "lleno" : "disponible",
+          });
+        }));
+      }
+
+      await fetchRefugios();
+    } catch (error) {
+      console.error("Error cargando datos de ejemplo:", error);
+      alert("No se pudieron cargar los datos de ejemplo.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="flex h-full flex-col bg-guinda">
       {/* Encabezado Principal */}
       <header className="flex h-[100px] shrink-0 items-center justify-between px-10 text-white">
         <h1 className="text-[1.75rem] font-bold tracking-tight">Catálogo de Refugios</h1>
-        <button 
-          onClick={handleOpenNew}
-          className="flex items-center rounded-lg bg-dorado px-5 py-2.5 text-sm font-bold text-gray-900 shadow-sm transition-transform hover:scale-105 active:scale-95"
-        >
-          <Plus className="mr-2 h-5 w-5" />
-          Nuevo Refugio
-        </button>
+        <div className="flex items-center gap-4">
+          <button 
+            onClick={handleOpenNew}
+            className="flex items-center rounded-lg bg-dorado px-5 py-2.5 text-sm font-bold text-gray-900 shadow-sm transition-transform hover:scale-105 active:scale-95"
+          >
+            <Plus className="mr-2 h-5 w-5" />
+            Nuevo Refugio
+          </button>
+          <button
+            onClick={cargarDatosEjemplo}
+            className="flex items-center rounded-lg bg-[#662A39] px-5 py-2.5 text-sm font-bold text-white shadow-sm transition-transform hover:scale-105 active:scale-95"
+          >
+            Cargar Datos Ejemplo
+          </button>
+        </div>
       </header>
 
       {/* Contenido (Fondo Claro con Borde Redondeado) */}
@@ -319,6 +388,28 @@ export default function RefugiosPage() {
                   placeholder="300"
                   required
                 />
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-semibold text-gray-700">Personas Albergadas</label>
+                <input
+                  type="number"
+                  value={formData.personasAlbergadas}
+                  onChange={(e) => setFormData({...formData, personasAlbergadas: e.target.value})}
+                  className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm focus:border-guinda focus:outline-none focus:ring-1 focus:ring-guinda"
+                  placeholder="0"
+                  required
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-semibold text-gray-700">Estado</label>
+                <select
+                  value={formData.estado}
+                  onChange={(e) => setFormData({...formData, estado: e.target.value})}
+                  className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm focus:border-guinda focus:outline-none focus:ring-1 focus:ring-guinda"
+                >
+                  <option value="disponible">Disponible</option>
+                  <option value="lleno">Lleno</option>
+                </select>
               </div>
               <div className="flex items-center gap-2 pt-2">
                 <input

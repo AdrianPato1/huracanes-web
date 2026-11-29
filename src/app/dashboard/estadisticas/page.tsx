@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { onAuthStateChanged } from "firebase/auth";
 import { collection, getDocs } from "firebase/firestore";
-import { db } from "../../../lib/firebase";
+import { useEffect, useState } from "react";
+import { auth, db } from "../../../lib/firebase";
 import { AlertTriangle, BarChart3, Building2, DoorClosed, ShieldCheck, Users } from "lucide-react";
 
 interface Refugio {
@@ -42,7 +43,18 @@ export default function EstadisticasPage() {
         setLoading(false);
       }
     };
-    cargar();
+
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      if (user) {
+        cargar();
+      } else {
+        setLoading(false);
+      }
+    });
+
+    return () => {
+      unsubscribe();
+    };
   }, []);
 
   const capacidadTotal = refugios.reduce((total, refugio) => total + (refugio.capacidadMaxima || 0), 0);
