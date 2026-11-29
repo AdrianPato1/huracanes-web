@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Shield, Users, Bell, LogOut } from "lucide-react";
+import { LayoutDashboard, Shield, Users, Bell, LogOut, ChartNoAxesColumnIncreasing } from "lucide-react";
 import { auth } from "../../lib/firebase";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -19,6 +19,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     { name: "Refugios", href: "/dashboard/refugios", icon: Shield },
     { name: "Usuarios", href: "/dashboard/usuarios", icon: Users },
     { name: "Alertas", href: "/dashboard/alertas", icon: Bell },
+    { name: "Estadísticas", href: "/dashboard/estadisticas", icon: ChartNoAxesColumnIncreasing }, // Nueva ruta para Estadísticas
   ];
 
   return (

@@ -92,6 +92,10 @@ export default function DashboardPage() {
       <header className="flex h-[100px] shrink-0 items-center justify-between px-10 text-white">
         <h1 className="text-[1.75rem] font-bold tracking-tight">Panel de Control</h1>
         <div className="flex items-center gap-5">
+          <div className={`flex items-center rounded-full px-5 py-2.5 text-sm font-bold shadow-sm ${alertaActual.clase}`}>
+            <AlertTriangle className="mr-2 h-5 w-5 fill-current" />
+            {alertaActual.nombre}
+          </div>
           <button
             onClick={cargarEstadisticas}
             disabled={loading}
