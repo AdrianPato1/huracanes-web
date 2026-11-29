@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { collection, getDocs } from "firebase/firestore";
+import { collection, getDocs, limit, onSnapshot, orderBy, query, where } from "firebase/firestore";
 import { db } from "../../lib/firebase";
 import { AlertTriangle, Shield, Users, PieChart, RefreshCw, Wifi } from "lucide-react";
 
@@ -13,8 +13,16 @@ interface Refugio {
   estado?: string;
 }
 
+interface Alerta {
+  id: string;
+  nivel?: string;
+  titulo?: string;
+  activa?: boolean;
+}
+
 export default function DashboardPage() {
   const [refugios, setRefugios] = useState<Refugio[]>([]);
+  const [alertaVigente, setAlertaVigente] = useState<Alerta | null>(null);
   const [loading, setLoading] = useState(true);
   const [lastUpdate, setLastUpdate] = useState<Date | null>(null);
 
@@ -33,6 +41,24 @@ export default function DashboardPage() {
 
   useEffect(() => {
     cargarEstadisticas();
+
+    const alertasQuery = query(
+      collection(db, "alertas"),
+      where("activa", "==", true),
+      orderBy("fechaEmision", "desc"),
+      limit(1)
+    );
+
+    const unsubscribe = onSnapshot(alertasQuery, (snapshot) => {
+      if (snapshot.empty) {
+        setAlertaVigente(null);
+        return;
+      }
+      const alerta = snapshot.docs[0];
+      setAlertaVigente({ id: alerta.id, ...alerta.data() } as Alerta);
+    });
+
+    return () => unsubscribe();
   }, []);
 
   const refugiosActivos = refugios.filter((refugio) => {
@@ -50,6 +76,15 @@ export default function DashboardPage() {
     return refugio.estado?.toLowerCase() === "lleno" || (capacidad > 0 && personas / capacidad >= 0.85);
   }).length;
   const refugiosDisponibles = Math.max(0, refugiosActivos.length - refugiosLlenos);
+
+  const alertaConfig: Record<string, { nombre: string; clase: string }> = {
+    verde: { nombre: "Alerta Verde", clase: "bg-green-500 text-white" },
+    amarillo: { nombre: "Alerta Amarilla", clase: "bg-yellow-400 text-gray-900" },
+    naranja: { nombre: "Alerta Naranja", clase: "bg-[#f97316] text-gray-900" },
+    rojo: { nombre: "Alerta Roja", clase: "bg-red-600 text-white" },
+  };
+  const nivelAlerta = alertaVigente?.nivel?.toLowerCase() || "verde";
+  const alertaActual = alertaConfig[nivelAlerta] || { nombre: "Sin alerta activa", clase: "bg-white/10 text-white" };
 
   return (
     <div className="flex h-full flex-col bg-guinda">
@@ -85,7 +120,7 @@ export default function DashboardPage() {
                 <Shield className="h-6 w-6 fill-current" />
               </div>
               <div className="flex-1">
-                <p className="text-sm font-semibold text-gray-500">Refugios Activos</p>
+                <p className="text-sm font-semibold text-gray-500">Refugios Habilitados</p>
                 <h3 className="mt-1 text-[2.5rem] leading-none font-extrabold text-gray-900">{loading ? "—" : refugiosActivos.length}</h3>
               </div>
             </div>
