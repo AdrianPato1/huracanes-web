@@ -1,8 +1,57 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { onAuthStateChanged } from "firebase/auth";
+import { collection, getDocs } from "firebase/firestore";
+import { auth, db } from "../../lib/firebase";
 import { AlertTriangle, Shield, Users, PieChart } from "lucide-react";
 
+interface Refugio {
+  id: string;
+  nombre?: string;
+  direccion?: string;
+  capacidadMaxima?: number;
+  personasAlbergadas?: number;
+  estado?: string;
+}
+
 export default function DashboardPage() {
+  const [refugios, setRefugios] = useState<Refugio[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [lastUpdate, setLastUpdate] = useState<Date | null>(null);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        setLoading(false);
+        return;
+      }
+
+      try {
+        setLoading(true);
+        const snapshot = await getDocs(collection(db, "refugios"));
+        setRefugios(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })) as Refugio[]);
+        setLastUpdate(new Date());
+      } catch (error) {
+        console.error("Error obteniendo datos del panel:", error);
+      } finally {
+        setLoading(false);
+      }
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  const refugiosActivos = refugios.filter((refugio) => {
+    const estado = refugio.estado?.toLowerCase() || "disponible";
+    return estado !== "cerrado" && estado !== "inactivo";
+  });
+  const capacidadTotal = refugiosActivos.reduce((total, refugio) => total + (refugio.capacidadMaxima || 0), 0);
+  const personasAlbergadas = refugiosActivos.reduce((total, refugio) => total + (refugio.personasAlbergadas || 0), 0);
+  const ocupacionActual = capacidadTotal > 0
+    ? Math.min(100, Math.round((personasAlbergadas / capacidadTotal) * 100))
+    : 0;
+
   return (
     <div className="flex h-full flex-col bg-guinda">
       {/* Encabezado Principal */}
@@ -31,10 +80,10 @@ export default function DashboardPage() {
               </div>
               <div className="flex-1">
                 <p className="text-sm font-semibold text-gray-500">Refugios Activos</p>
-                <h3 className="text-[2.5rem] leading-none font-extrabold text-gray-900 mt-1">12</h3>
+                <h3 className="text-[2.5rem] leading-none font-extrabold text-gray-900 mt-1">{refugiosActivos.length}</h3>
               </div>
             </div>
-            <p className="mt-4 text-sm font-medium text-gray-500">de 15 registrados</p>
+            <p className="mt-4 text-sm font-medium text-gray-500">de {refugios.length} registrados</p>
           </div>
 
           {/* Tarjeta 2 */}
@@ -45,7 +94,7 @@ export default function DashboardPage() {
               </div>
               <div className="flex-1">
                 <p className="text-sm font-semibold text-gray-500">Capacidad Total</p>
-                <h3 className="mt-1 text-[2.5rem] leading-none font-extrabold text-gray-900">4,500</h3>
+                <h3 className="mt-1 text-[2.5rem] leading-none font-extrabold text-gray-900">{capacidadTotal.toLocaleString()}</h3>
               </div>
             </div>
             <p className="mt-4 text-sm font-medium text-gray-500">personas</p>
@@ -59,10 +108,10 @@ export default function DashboardPage() {
               </div>
               <div className="flex-1">
                 <p className="text-sm font-semibold text-gray-500">Ocupación Actual</p>
-                <h3 className="mt-1 text-[2.5rem] leading-none font-extrabold text-gray-900">68%</h3>
+                <h3 className="mt-1 text-[2.5rem] leading-none font-extrabold text-gray-900">{ocupacionActual}%</h3>
               </div>
             </div>
-            <p className="mt-4 text-sm font-medium text-gray-500">3,060 de 4,500 personas</p>
+            <p className="mt-4 text-sm font-medium text-gray-500">{personasAlbergadas.toLocaleString()} de {capacidadTotal.toLocaleString()} personas</p>
           </div>
         </div>
 
@@ -71,7 +120,10 @@ export default function DashboardPage() {
           <div className="flex items-start justify-between">
             <div>
               <h2 className="text-[1.35rem] font-bold text-gray-900">Ocupación de refugios por zona municipal</h2>
-              <p className="text-sm font-medium text-gray-500 mt-1">Porcentaje de capacidad utilizada · actualizado 9:30 h</p>
+              <p className="text-sm font-medium text-gray-500 mt-1">
+                Porcentaje de capacidad utilizada · actualizado{" "}
+                {lastUpdate ? `${lastUpdate.getHours()}:${lastUpdate.getMinutes().toString().padStart(2, "0")} h` : "cargando..."}
+              </p>
             </div>
             <div className="flex items-center gap-6 text-sm font-semibold text-gray-600">
               <div className="flex items-center gap-2">
@@ -85,58 +137,43 @@ export default function DashboardPage() {
 
           <div className="flex-1 mt-16 border-b border-gray-200 flex items-end justify-around pb-0 text-gray-400 font-bold relative px-4">
             <div className="absolute inset-0 flex flex-col justify-between border-l border-gray-200 pointer-events-none pb-0">
-              <div className="w-full border-t border-gray-100 flex-1 relative">
-                <span className="absolute -left-12 -top-2.5 text-xs font-medium">100%</span>
-              </div>
-              <div className="w-full border-t border-gray-100 flex-1 relative">
-                <span className="absolute -left-11 -top-2.5 text-xs font-medium">75%</span>
-              </div>
-              <div className="w-full border-t border-gray-100 flex-1 relative">
-                <span className="absolute -left-11 -top-2.5 text-xs font-medium">50%</span>
-              </div>
-              <div className="w-full border-t border-gray-100 flex-1 relative">
-                <span className="absolute -left-11 -top-2.5 text-xs font-medium">25%</span>
-              </div>
-              <div className="w-full relative">
-                <span className="absolute -left-9 -top-2.5 text-xs font-medium">0%</span>
-              </div>
+              {[100, 75, 50, 25, 0].map((valor) => (
+                <div key={valor} className="w-full border-t border-gray-100 flex-1 relative">
+                  <span className="absolute -left-11 -top-2.5 text-xs font-medium">{valor}%</span>
+                </div>
+              ))}
             </div>
 
-            <div className="relative flex flex-col items-center justify-end w-[4.5rem] h-[82%] z-10 group">
-              <span className="mb-3 text-[1rem] font-extrabold text-gray-900">82%</span>
-              <div className="w-full h-full bg-[#662A39] rounded-t-lg transition-transform group-hover:scale-y-[1.02] origin-bottom"></div>
-              <span className="absolute -bottom-10 text-[0.8rem] font-semibold text-gray-600 whitespace-nowrap">Zona Centro</span>
-            </div>
-            <div className="relative flex flex-col items-center justify-end w-[4.5rem] h-[54%] z-10 group">
-              <span className="mb-3 text-[1rem] font-extrabold text-gray-900">54%</span>
-              <div className="w-full h-full bg-[#662A39] rounded-t-lg transition-transform group-hover:scale-y-[1.02] origin-bottom"></div>
-              <span className="absolute -bottom-10 text-[0.8rem] font-semibold text-gray-600 whitespace-nowrap">Zona Hotelera</span>
-            </div>
-            <div className="relative flex flex-col items-center justify-end w-[4.5rem] h-[71%] z-10 group">
-              <span className="mb-3 text-[1rem] font-extrabold text-gray-900">71%</span>
-              <div className="w-full h-full bg-[#662A39] rounded-t-lg transition-transform group-hover:scale-y-[1.02] origin-bottom"></div>
-              <span className="absolute -bottom-10 text-[0.8rem] font-semibold text-gray-600 whitespace-nowrap">Puerto Juárez</span>
-            </div>
-            <div className="relative flex flex-col items-center justify-end w-[4.5rem] h-[91%] z-10 group">
-              <span className="mb-3 text-[1rem] font-extrabold text-gray-900">91%</span>
-              <div className="w-full h-full bg-[#C89B3C] rounded-t-lg transition-transform group-hover:scale-y-[1.02] origin-bottom"></div>
-              <span className="absolute -bottom-10 text-[0.8rem] font-semibold text-gray-600 whitespace-nowrap">SM 200</span>
-            </div>
-            <div className="relative flex flex-col items-center justify-end w-[4.5rem] h-[63%] z-10 group">
-              <span className="mb-3 text-[1rem] font-extrabold text-gray-900">63%</span>
-              <div className="w-full h-full bg-[#662A39] rounded-t-lg transition-transform group-hover:scale-y-[1.02] origin-bottom"></div>
-              <span className="absolute -bottom-10 text-[0.8rem] font-semibold text-gray-600 whitespace-nowrap">SM 94</span>
-            </div>
-            <div className="relative flex flex-col items-center justify-end w-[4.5rem] h-[47%] z-10 group">
-              <span className="mb-3 text-[1rem] font-extrabold text-gray-900">47%</span>
-              <div className="w-full h-full bg-[#662A39] rounded-t-lg transition-transform group-hover:scale-y-[1.02] origin-bottom"></div>
-              <span className="absolute -bottom-10 text-[0.8rem] font-semibold text-gray-600 whitespace-nowrap">Alfredo V. Bonfil</span>
-            </div>
-            <div className="relative flex flex-col items-center justify-end w-[4.5rem] h-[38%] z-10 group">
-              <span className="mb-3 text-[1rem] font-extrabold text-gray-900">38%</span>
-              <div className="w-full h-full bg-[#662A39] rounded-t-lg transition-transform group-hover:scale-y-[1.02] origin-bottom"></div>
-              <span className="absolute -bottom-10 text-[0.8rem] font-semibold text-gray-600 whitespace-nowrap">Isla Blanca</span>
-            </div>
+            {loading && (
+              <div className="absolute inset-0 z-20 flex items-center justify-center text-sm font-semibold text-gray-400">Cargando datos...</div>
+            )}
+
+            {!loading && refugiosActivos.length === 0 && (
+              <div className="absolute inset-0 z-20 flex items-center justify-center text-sm font-semibold text-gray-400">No hay refugios registrados</div>
+            )}
+
+            {!loading && refugiosActivos.length > 0 && refugiosActivos.map((refugio) => {
+              const capacidad = refugio.capacidadMaxima || 0;
+              const personas = refugio.personasAlbergadas || 0;
+              const porcentaje = capacidad > 0
+                ? Math.min(100, Math.round((personas / capacidad) * 100))
+                : 0;
+              const critica = porcentaje >= 85;
+
+              return (
+                <div
+                  key={refugio.id}
+                  className="relative flex flex-col items-center justify-end w-[4.5rem] z-10 group"
+                  style={{ height: `${porcentaje}%`, maxHeight: "82%" }}
+                >
+                  <span className="mb-3 text-[1rem] font-extrabold text-gray-900">{porcentaje}%</span>
+                  <div className={`w-full flex-1 rounded-t-lg ${critica ? "bg-[#C89B3C]" : "bg-[#662A39]"}`} />
+                  <span className="absolute -bottom-10 max-w-[7rem] truncate text-[0.8rem] font-semibold text-gray-600">
+                    {refugio.nombre || "Refugio"}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
